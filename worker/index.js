@@ -1,26 +1,24 @@
-// Central Florida Well Pros — lead Worker (single file, no dependencies).
-// Bindings (see wrangler.toml):
-//   WELL_LEADS   KV namespace — lead records + meta:lead_count
-//   OWNER_TOKEN  secret (wrangler secret put OWNER_TOKEN) — owner read auth
-// Vars:
-//   ALLOWED_ORIGIN       e.g. https://dejoski.github.io
-//   CUSTOM_DOMAIN_ORIGIN optional later, e.g. https://centralfloridawellpros.com
+// central-florida-well-pros-leads (proposed revision)
 //
-// Routes:
-//   POST /leads        validate + store lead, increment count -> 201 {ok,id,count}
-//   GET  /leads/count  public count only, no PII              -> {ok,count}
-//   GET  /leads        owner-only (Bearer OWNER_TOKEN)        -> {ok,count,leads}
-//   GET  /health       -> {ok:true, service:"central-florida-well-pros"}
+// Bindings:
+//   WELL_LEADS            KV namespace (existing)
+//   OWNER_TOKEN           secret (existing), bearer token for GET /leads
+// Optional:
+//   ALLOWED_ORIGIN, CUSTOM_DOMAIN_ORIGIN   extra allowed origins (existing)
+//   TURNSTILE_SECRET      secret; when set, POST /leads requires a Turnstile token
+//   NOTIFY_WEBHOOK_URL    secret; Slack/Discord/ntfy style webhook for new-lead alerts
+//   RESEND_API_KEY, NOTIFY_EMAIL_TO, NOTIFY_EMAIL_FROM   email alert through Resend
 
 const SERVICE = "central-florida-well-pros";
-const COUNT_KEY = "meta:lead_count";
 const MAX_FIELD = 2000;
+const RATE_LIMIT = 5; // leads per IP per window
+const RATE_WINDOW_SECONDS = 600;
 
 function allowedOrigins(env) {
   return [
     "https://dejoski.github.io",
     env.ALLOWED_ORIGIN,
-    env.CUSTOM_DOMAIN_ORIGIN, // placeholder for a future custom domain
+    env.CUSTOM_DOMAIN_ORIGIN,
     "https://www.centralfloridawellpros.com",
     "https://centralfloridawellpros.com",
   ].filter(Boolean);
@@ -28,9 +26,7 @@ function allowedOrigins(env) {
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allow = allowedOrigins(env).includes(origin)
-    ? origin
-    : "https://dejoski.github.io";
+  const allow = allowedOrigins(env).includes(origin) ? origin : "https://dejoski.github.io";
   return {
     "Access-Control-Allow-Origin": allow,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -71,13 +67,122 @@ function validateLead(d) {
   return { lead, errors };
 }
 
-async function getCount(env) {
-  const raw = await env.WELL_LEADS.get(COUNT_KEY);
-  const n = parseInt(raw, 10);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+// Constant-time string compare for the owner token.
+function safeEqual(a, b) {
+  const enc = new TextEncoder();
+  const x = enc.encode(a);
+  const y = enc.encode(b);
+  let diff = x.length ^ y.length;
+  const len = Math.max(x.length, y.length);
+  for (let i = 0; i < len; i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
 }
 
-export async function handleRequest(request, env) {
+// Counts lead keys by paging through the key list. No counter key, so no race.
+async function countLeads(env) {
+  let n = 0;
+  let cursor;
+  do {
+    const page = await env.WELL_LEADS.list({ prefix: "lead:", cursor });
+    n += page.keys.length;
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return n;
+}
+
+// Returns the newest `limit` lead keys. Keys are lead:<13-digit ms timestamp>:<id>,
+// so list order is chronological.
+async function newestKeys(env, limit) {
+  const all = [];
+  let cursor;
+  do {
+    const page = await env.WELL_LEADS.list({ prefix: "lead:", cursor });
+    for (const k of page.keys) all.push(k.name);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return all.slice(-limit).reverse();
+}
+
+// Per-IP rate limit. KV is not atomic, so this is a soft limit, which is fine for spam.
+async function rateLimited(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const key = `rl:${ip}`;
+  const used = parseInt((await env.WELL_LEADS.get(key)) || "0", 10) || 0;
+  if (used >= RATE_LIMIT) return true;
+  await env.WELL_LEADS.put(key, String(used + 1), { expirationTtl: RATE_WINDOW_SECONDS });
+  return false;
+}
+
+async function verifyTurnstile(request, env, token) {
+  if (!env.TURNSTILE_SECRET) return true; // not configured: skip
+  if (!token) return false;
+  const form = new FormData();
+  form.append("secret", env.TURNSTILE_SECRET);
+  form.append("response", token);
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (ip) form.append("remoteip", ip);
+  try {
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: form,
+    });
+    const out = await res.json();
+    return out.success === true;
+  } catch {
+    return false;
+  }
+}
+
+function leadText(lead) {
+  return [
+    "New well lead",
+    `Name: ${lead.name}`,
+    `Phone: ${lead.phone}`,
+    `City: ${lead.city}`,
+    `Service: ${lead.service}`,
+    lead.urgency ? `Urgency: ${lead.urgency}` : null,
+    lead.message ? `Message: ${lead.message.slice(0, 500)}` : null,
+    lead.page ? `Page: ${lead.page}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+// Best effort. A failed alert never fails the lead.
+async function notify(env, lead) {
+  const text = leadText(lead);
+  const jobs = [];
+  if (env.NOTIFY_WEBHOOK_URL) {
+    jobs.push(
+      fetch(env.NOTIFY_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // "text" works for Slack, "content" for Discord.
+        body: JSON.stringify({ text, content: text }),
+      }),
+    );
+  }
+  if (env.RESEND_API_KEY && env.NOTIFY_EMAIL_TO && env.NOTIFY_EMAIL_FROM) {
+    jobs.push(
+      fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.RESEND_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: env.NOTIFY_EMAIL_FROM,
+          to: [env.NOTIFY_EMAIL_TO],
+          subject: `New lead: ${lead.service} in ${lead.city}`,
+          text,
+        }),
+      }),
+    );
+  }
+  await Promise.allSettled(jobs);
+}
+
+export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
@@ -91,54 +196,78 @@ export async function handleRequest(request, env) {
 
   if (request.method === "GET" && path === "/leads/count") {
     if (!env.WELL_LEADS) return json(request, env, 503, { ok: false, error: "storage not configured" });
-    return json(request, env, 200, { ok: true, count: await getCount(env) });
+    return json(request, env, 200, { ok: true, count: await countLeads(env) });
   }
 
   if (request.method === "POST" && path === "/leads") {
     if (!env.WELL_LEADS) return json(request, env, 503, { ok: false, error: "storage not configured" });
+
+    const origin = request.headers.get("Origin") || "";
+    if (!allowedOrigins(env).includes(origin)) {
+      return json(request, env, 403, { ok: false, error: "origin not allowed" });
+    }
+
     let data;
     try {
       data = await request.json();
     } catch {
       return json(request, env, 400, { ok: false, errors: ["invalid JSON body"] });
     }
-    const { lead, errors } = validateLead(data || {});
+    data = data || {};
+
+    // Honeypot: the form has a hidden "website" field. Bots fill it, people don't.
+    // Return a normal-looking success so bots do not retry.
+    if (clean(data.website)) {
+      return json(request, env, 201, { ok: true, id: "ok" });
+    }
+
+    if (await rateLimited(request, env)) {
+      return json(request, env, 429, { ok: false, error: "too many requests, try again later" });
+    }
+
+    if (!(await verifyTurnstile(request, env, clean(data.turnstileToken)))) {
+      return json(request, env, 400, { ok: false, errors: ["verification failed"] });
+    }
+
+    const { lead, errors } = validateLead(data);
     if (errors.length) return json(request, env, 400, { ok: false, errors });
 
     const ts = Date.now();
-    const id =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `${ts}-${Math.random().toString(36).slice(2, 10)}`;
+    const id = crypto.randomUUID();
     const record = { id, ...lead, ts, receivedAt: new Date(ts).toISOString() };
     await env.WELL_LEADS.put(`lead:${ts}:${id}`, JSON.stringify(record));
-    const count = (await getCount(env)) + 1;
-    await env.WELL_LEADS.put(COUNT_KEY, String(count));
-    return json(request, env, 201, { ok: true, id, count });
+
+    if (ctx && ctx.waitUntil) ctx.waitUntil(notify(env, lead));
+    else await notify(env, lead);
+
+    return json(request, env, 201, { ok: true, id });
   }
 
   if (request.method === "GET" && path === "/leads") {
     if (!env.OWNER_TOKEN) return json(request, env, 503, { ok: false, error: "owner auth not configured" });
-    if (request.headers.get("Authorization") !== `Bearer ${env.OWNER_TOKEN}`) {
+    if (!safeEqual(request.headers.get("Authorization") || "", `Bearer ${env.OWNER_TOKEN}`)) {
       return json(request, env, 401, { ok: false, error: "unauthorized" });
     }
     if (!env.WELL_LEADS) return json(request, env, 503, { ok: false, error: "storage not configured" });
+
     const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit"), 10) || 50, 1), 200);
-    const listed = await env.WELL_LEADS.list({ prefix: "lead:", limit: 1000 });
+    const keys = await newestKeys(env, limit);
+    const rows = await Promise.all(keys.map((k) => env.WELL_LEADS.get(k)));
     const leads = [];
-    for (const key of listed.keys) {
-      const raw = await env.WELL_LEADS.get(key.name);
-      if (raw) {
-        try { leads.push(JSON.parse(raw)); } catch { /* skip corrupt record */ }
+    for (const raw of rows) {
+      if (!raw) continue;
+      try {
+        leads.push(JSON.parse(raw));
+      } catch {
+        // skip a corrupt record
       }
     }
-    leads.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    return json(request, env, 200, { ok: true, count: await getCount(env), leads: leads.slice(0, limit) });
+    return json(request, env, 200, { ok: true, count: await countLeads(env), leads });
   }
 
   return json(request, env, 404, { ok: false, error: "not found" });
 }
 
 export default {
-  fetch: (request, env) => handleRequest(request, env),
+  fetch: (request, env, ctx) => handleRequest(request, env, ctx),
 };
