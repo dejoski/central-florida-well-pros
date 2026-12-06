@@ -153,13 +153,19 @@ async function notify(env, lead) {
   const text = leadText(lead);
   const jobs = [];
   if (env.NOTIFY_WEBHOOK_URL) {
+    // ntfy wants a plain-text body; Slack uses "text" and Discord "content".
+    const isNtfy = /ntfy/i.test(env.NOTIFY_WEBHOOK_URL);
     jobs.push(
-      fetch(env.NOTIFY_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // "text" works for Slack, "content" for Discord.
-        body: JSON.stringify({ text, content: text }),
-      }),
+      fetch(
+        env.NOTIFY_WEBHOOK_URL,
+        isNtfy
+          ? { method: "POST", headers: { Title: "New well lead", Priority: "high" }, body: text }
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text, content: text }),
+            },
+      ),
     );
   }
   if (env.RESEND_API_KEY && env.NOTIFY_EMAIL_TO && env.NOTIFY_EMAIL_FROM) {

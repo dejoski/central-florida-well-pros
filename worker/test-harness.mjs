@@ -51,6 +51,13 @@ await check("POST /leads fires the webhook alert", postFrom(good, "9.9.9.3"), 20
 delete env.NOTIFY_WEBHOOK_URL;
 globalThis.fetch = realFetch;
 
+sent.length = 0;
+globalThis.fetch = async (url, init) => { sent.push({ url: String(url), init }); return new Response("ok"); };
+env.NOTIFY_WEBHOOK_URL = "https://ntfy.sh/test-topic";
+await check("ntfy alert is plain text", postFrom(good, "9.9.9.5"), 201, () => sent.length === 1 && typeof sent[0].init.body === "string" && sent[0].init.body.startsWith("New well lead") && sent[0].init.headers.Title === "New well lead");
+delete env.NOTIFY_WEBHOOK_URL;
+globalThis.fetch = realFetch;
+
 let last;
 for (let i = 0; i < 6; i++) last = await handleRequest(postFrom(good, "9.9.9.4"), env);
 console.log(`${last.status === 429 ? "PASS" : "FAIL"} rate limit after 5 leads from one IP -> ${last.status}`);
