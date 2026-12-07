@@ -63,5 +63,30 @@ for (let i = 0; i < 6; i++) last = await handleRequest(postFrom(good, "9.9.9.4")
 console.log(`${last.status === 429 ? "PASS" : "FAIL"} rate limit after 5 leads from one IP -> ${last.status}`);
 if (last.status !== 429) failures++;
 
+// --- weekly summary ---
+{
+  const { weeklySummary } = await import("./index.js");
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const kv = new MockKV();
+  const mk = (age, city, service, urgency) => {
+    const ts = now - age;
+    kv.map.set(`lead:${ts}:${age}`, JSON.stringify({ ts, city, service, urgency }));
+  };
+  mk(1 * day, "Poinciana", "Well repair", "Today — no water");
+  mk(2 * day, "Poinciana", "Well repair", "This week");
+  mk(3 * day, "Kissimmee", "No water", "Planning / quote");
+  mk(10 * day, "St. Cloud", "Well drilling / new well", "Planning / quote");
+  const out = [];
+  const realFetch2 = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { out.push(init); return new Response("ok"); };
+  await weeklySummary({ WELL_LEADS: kv, NOTIFY_WEBHOOK_URL: "https://ntfy.sh/t" }, now);
+  globalThis.fetch = realFetch2;
+  const body = out[0] && out[0].body;
+  const okSummary = out.length === 1 && /last 7 days: 3/.test(body) && /All time: 4/.test(body) && /Poinciana \(2\)/.test(body) && /Urgent.*: 1/.test(body);
+  console.log(`${okSummary ? "PASS" : "FAIL"} weekly summary counts only the last 7 days`);
+  if (!okSummary) { failures++; console.log(body); }
+}
+
 console.log(failures === 0 ? "ALL TESTS PASSED" : `${failures} TEST(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

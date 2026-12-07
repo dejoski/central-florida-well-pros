@@ -21,3 +21,7 @@ preview_id = "5589d106ef4243e1ab67f1b815eb4538"
 
 # Secret — never put the value in this file. Set it with (step 3 in DEPLOY.md):
 #   npx -y wrangler@latest secret put OWNER_TOKEN
+
+# Weekly lead summary: Mondays 13:00 UTC (8:00 AM Eastern in winter, 9:00 AM in summer).
+[triggers]
+crons = ["0 13 * * 1"]

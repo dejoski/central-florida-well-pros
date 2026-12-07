@@ -47,3 +47,4 @@ The smoke-test lead stays in KV. Delete it from the dashboard afterward.
 - Rate limit: 5 leads per IP per 10 minutes (stored as `rl:<ip>` keys that expire).
 - `meta:lead_count` is no longer written. The count comes from the key list.
 - Payload shape is unchanged. `website` is the new hidden honeypot field.
+- Weekly summary: a cron trigger in `wrangler.toml` runs it Mondays at 13:00 UTC and sends the last 7 days of leads (count, top services and cities, urgent ones) through the same alert channels. Deploying the Worker registers the trigger. It sends nothing if no alert channel is set.
