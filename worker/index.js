@@ -148,9 +148,9 @@ function leadText(lead) {
     .join("\n");
 }
 
-// Best effort. A failed alert never fails the lead.
-async function notify(env, lead) {
-  const text = leadText(lead);
+// Sends one message to every configured channel. Best effort: a failed alert
+// never fails the lead.
+async function sendAlert(env, { text, title, subject, priority }) {
   const jobs = [];
   if (env.NOTIFY_WEBHOOK_URL) {
     // ntfy wants a plain-text body; Slack uses "text" and Discord "content".
@@ -159,7 +159,7 @@ async function notify(env, lead) {
       fetch(
         env.NOTIFY_WEBHOOK_URL,
         isNtfy
-          ? { method: "POST", headers: { Title: "New well lead", Priority: "high" }, body: text }
+          ? { method: "POST", headers: { Title: title, Priority: priority }, body: text }
           : {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -179,13 +179,73 @@ async function notify(env, lead) {
         body: JSON.stringify({
           from: env.NOTIFY_EMAIL_FROM,
           to: [env.NOTIFY_EMAIL_TO],
-          subject: `New lead: ${lead.service} in ${lead.city}`,
+          subject,
           text,
         }),
       }),
     );
   }
   await Promise.allSettled(jobs);
+}
+
+async function notify(env, lead) {
+  await sendAlert(env, {
+    text: leadText(lead),
+    title: "New well lead",
+    subject: `New lead: ${lead.service} in ${lead.city}`,
+    priority: "high",
+  });
+}
+
+function topCounts(values, n = 3) {
+  const tally = new Map();
+  for (const v of values) if (v) tally.set(v, (tally.get(v) || 0) + 1);
+  return [...tally.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([k, c]) => `${k} (${c})`)
+    .join(", ");
+}
+
+// Weekly summary of the last 7 days. Runs from the cron trigger in wrangler.toml.
+export async function weeklySummary(env, now = Date.now()) {
+  if (!env.WELL_LEADS) return;
+  const cutoff = now - 7 * 24 * 60 * 60 * 1000;
+  const all = [];
+  let cursor;
+  do {
+    const page = await env.WELL_LEADS.list({ prefix: "lead:", cursor });
+    for (const k of page.keys) all.push(k.name);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+
+  // Key format is lead:<ms timestamp>:<id>, so the age is in the key.
+  const recent = all.filter((name) => Number(name.split(":")[1]) >= cutoff);
+  const rows = await Promise.all(recent.map((k) => env.WELL_LEADS.get(k)));
+  const leads = [];
+  for (const raw of rows) {
+    try {
+      if (raw) leads.push(JSON.parse(raw));
+    } catch {
+      // skip a corrupt record
+    }
+  }
+
+  const lines = [`Well leads, last 7 days: ${leads.length}`, `All time: ${all.length}`];
+  if (leads.length) {
+    lines.push(`Top services: ${topCounts(leads.map((l) => l.service))}`);
+    lines.push(`Top cities: ${topCounts(leads.map((l) => l.city))}`);
+    const urgent = leads.filter((l) => /today|no water/i.test(l.urgency || "")).length;
+    if (urgent) lines.push(`Urgent (today or no water): ${urgent}`);
+  } else {
+    lines.push("No new leads this week.");
+  }
+  await sendAlert(env, {
+    text: lines.join("\n"),
+    title: "Well leads: weekly summary",
+    subject: `Well leads: ${leads.length} this week`,
+    priority: "default",
+  });
 }
 
 export async function handleRequest(request, env, ctx) {
@@ -276,4 +336,5 @@ export async function handleRequest(request, env, ctx) {
 
 export default {
   fetch: (request, env, ctx) => handleRequest(request, env, ctx),
+  scheduled: (event, env, ctx) => ctx.waitUntil(weeklySummary(env)),
 };
