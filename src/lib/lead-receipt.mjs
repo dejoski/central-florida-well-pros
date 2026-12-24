@@ -1,4 +1,4 @@
-// Receipt-only client metric; the live Worker (db916a31…) returns
+// Receipt-only client metric; the live Worker returns
 // HTTP 201 {ok:true,id,count} after storing the lead. Never read chart/contact data.
 const ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{13}-[a-z0-9]{1,8})$/i;
 const RECEIPTS = 'cfwp_accepted_receipts_v1';
