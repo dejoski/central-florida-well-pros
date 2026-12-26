@@ -43,7 +43,13 @@ main{max-width:1180px;margin:auto;padding:0 1.25rem 3.5rem}
 .page{display:flex;flex-direction:column;align-items:stretch}
 .page>h1{order:-2}.hero-cta{order:-1}
 .page>p,.page>h2,.page>h3,.page>.card{align-self:stretch}
-#lead-form{align-self:center;width:100%}
+#lead-form{align-self:center;width:100%;scroll-margin-top:10rem}
+#lead-form fieldset{padding:0;border:0;margin:0;min-width:0}
+#lead-form fieldset:disabled button{cursor:wait;opacity:.75}
+#lead-form :is(input,select,textarea,button,#lead-msg){scroll-margin-block:10rem 7rem}
+#lead-msg[data-state="error"]:not(:empty){color:#812c10;border-color:#f3ab79;background:#fff5eb}
+#lead-msg[data-state="pending"]:not(:empty){color:var(--navy);border-color:#9fdcea;background:#eaf6f9}
+@media(max-width:760px){body:has(#lead-form:focus-within) .mobile-cta{display:none}}
 .page>p{max-width:760px;font-size:1.06rem;color:#243b47}
 .page>p:first-of-type{font-size:1.18rem;color:#1b323f}
 .page>h1{position:relative;overflow:hidden;margin:1.6rem 0 1.4rem;padding:clamp(2.2rem,6vw,4rem) clamp(1.4rem,5vw,3.5rem);border-radius:26px;color:#fff;font-size:clamp(2.05rem,5.2vw,3.5rem);line-height:1.08;letter-spacing:-.02em;font-weight:850;background:radial-gradient(1100px 480px at 85% -10%,rgba(15,181,201,.55),transparent 60%),radial-gradient(700px 400px at -10% 110%,rgba(255,183,3,.22),transparent 55%),linear-gradient(130deg,var(--navy2) 0%,var(--navy) 48%,var(--deep-teal) 100%);box-shadow:var(--shadow)}
@@ -86,7 +92,7 @@ h3{color:var(--navy);line-height:1.3}
 /* ---------- lead form ---------- */
 #lead-form{max-width:680px;margin:2.6rem auto 0;background:#fff;border:1px solid #d9e9ef;border-top:6px solid var(--aqua);border-radius:24px;padding:2rem clamp(1.3rem,4vw,2.2rem);box-shadow:var(--shadow)}
 #lead-form h2{margin:0 0 .4rem;font-size:1.55rem}
-#lead-form h2::after{content:"Free quote · No obligation · Matched to a licensed local well contractor";display:block;font-size:.9rem;font-weight:600;color:var(--muted);margin-top:.35rem;letter-spacing:0;text-transform:none}
+#lead-form h2::after{content:"Free request · No obligation";display:block;font-size:.9rem;font-weight:600;color:var(--muted);margin-top:.35rem;letter-spacing:0;text-transform:none}
 #lead-form label{display:block;font-weight:700;font-size:.92rem;color:var(--navy);margin-top:1rem}
 #lead-form input,#lead-form select,#lead-form textarea{width:100%;padding:.8rem .9rem;margin:.35rem 0 0;border:1.6px solid #c3d8e0;border-radius:12px;font:inherit;font-size:1rem;background:#fbfdff;color:var(--ink)}
 #lead-form input:focus,#lead-form select:focus,#lead-form textarea:focus{outline:3px solid rgba(15,181,201,.35);border-color:var(--teal);background:#fff}
@@ -124,19 +130,19 @@ h3{color:var(--navy);line-height:1.3}
 <nav class="main-nav" aria-label="Main">
 <a href={`${base}/well-pump-replacement/`}>Pump Replacement</a><a href={`${base}/well-repair/`}>Well Repair</a><a href={`${base}/well-drilling/`}>Well Drilling</a><a href={`${base}/orlando-well-services/`}>Service Areas</a>
 </nav>
-<a class="btn btn-primary header-cta" href={`${base}/get-a-quote/`}>Get My Free Well Quote</a>
+<a class="btn btn-primary header-cta" href="#lead-form">Get My Free Well Quote</a>
 </div></header>
 <div class="trust-bar"><div class="trust-in">
 <span class="trust-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Licensed &amp; insured contractors</span>
-<span class="trust-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Same-week service</span>
+<span class="trust-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Request a callback</span>
 <span class="trust-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Free, no-obligation quotes</span>
-<span class="trust-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Poinciana-based Central Florida coverage</span>
+<span class="trust-item"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Central Florida coverage</span>
 </div></div>
 <main>
 <div class="page">
 <div class="hero-cta" id="premium-hero">
-<a class="btn btn-aqua" href={`${base}/get-a-quote/`}>Get My Free Well Quote</a>
-<a class="btn btn-call" href={`${base}/get-a-quote/`}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" fill="#0a7d99"/></svg>Request a Call Back</a>
+<a class="btn btn-aqua" href="#lead-form">Get My Free Well Quote</a>
+<a class="btn btn-call" href="#lead-form"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" fill="#0a7d99"/></svg>Request a Call Back</a>
 </div>
 <slot/>
 </div>
@@ -155,7 +161,7 @@ h3{color:var(--navy);line-height:1.3}
 <a class="svc" href={`${base}/well-pump-replacement/`}><span class="svc-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M12 3c2.8 3.4 5.2 6.6 5.2 9.5a5.2 5.2 0 1 1-10.4 0C6.8 9.6 9.2 6.4 12 3z" stroke="#0a7d99" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.4 13a2.8 2.8 0 0 0 1.8 3" stroke="#0fb5c9" stroke-width="1.9" stroke-linecap="round"/></svg></span><h3>Well Pump Replacement</h3><p>The $1,900 job, quoted straight: pump, labor, and any tank or switch work itemized before work starts.</p><span class="svc-link">Pump costs &amp; signs →</span></a>
 <a class="svc" href={`${base}/well-repair/`}><span class="svc-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M14.7 6.3a4.4 4.4 0 0 1 5.9-4L18 4.9l1.6 1.6 2.6-2.6a4.4 4.4 0 0 1-5.6 5.6L8 18.1a2 2 0 0 1-2.8 0l-1.4-1.4a2 2 0 0 1 0-2.8l8.6-8.6a4.4 4.4 0 0 1 2.3 1z" fill="#0a7d99" transform="scale(.92) translate(1 1)"/></svg></span><h3>Well Repair</h3><p>No water, low pressure, short-cycling, sandy water — diagnosed first, so a $200 switch never becomes a pump job.</p><span class="svc-link">Repair services →</span></a>
 <a class="svc" href={`${base}/well-drilling/`}><span class="svc-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M12 2v13" stroke="#0a7d99" stroke-width="2.2" stroke-linecap="round"/><path d="M7 9l5 6 5-6" stroke="#0fb5c9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 21h16" stroke="#0a7d99" stroke-width="2.2" stroke-linecap="round"/><path d="M6 17.5h12" stroke="#9fdcea" stroke-width="2.2" stroke-linecap="round"/></svg></span><h3>Well Drilling</h3><p>New wells and full well replacement, permitted and drilled for Central Florida's sand and water table.</p><span class="svc-link">Drilling &amp; permits →</span></a>
-<a class="svc" href={`${base}/get-a-quote/`}><span class="svc-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M4 13a8 8 0 0 1 16 0" stroke="#0a7d99" stroke-width="2.2" stroke-linecap="round"/><path d="M12 13l4.2-4.2" stroke="#0fb5c9" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="13" r="1.8" fill="#0a7d99"/><path d="M3 20h18" stroke="#0a7d99" stroke-width="2.2" stroke-linecap="round"/></svg></span><h3>No Water / Low Pressure</h3><p>Woke up to dry taps or fading pressure? Mark it urgent on the form and your request goes to the front of the line.</p><span class="svc-link">Get help fast →</span></a>
+<a class="svc" href="#lead-form"><span class="svc-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M4 13a8 8 0 0 1 16 0" stroke="#0a7d99" stroke-width="2.2" stroke-linecap="round"/><path d="M12 13l4.2-4.2" stroke="#0fb5c9" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="13" r="1.8" fill="#0a7d99"/><path d="M3 20h18" stroke="#0a7d99" stroke-width="2.2" stroke-linecap="round"/></svg></span><h3>No Water / Low Pressure</h3><p>Woke up to dry taps or fading pressure? Tell the contractor how soon you need a visit.</p><span class="svc-link">Get help fast →</span></a>
 </div></section>
 <section class="section" aria-label="How it works">
 <p class="section-eyebrow">How it works</p><h2>Fixed in three steps</h2>
@@ -165,11 +171,11 @@ h3{color:var(--navy);line-height:1.3}
 <div class="step"><span class="step-num">3</span><h3>Fixed</h3><p>You get a straight, itemized quote. You pay the contractor only if you hire them — the quote and the matching are free.</p></div>
 </div></section>
 <section class="section why" aria-label="Why Central Florida Well Pros">
-<div><p class="section-eyebrow">Why homeowners use us</p><h2>One call for the whole well, not a guessing game</h2><p>A well is a system — pump, pressure tank, switch, and the well itself. We route your symptoms to a contractor who works on the whole system, so the diagnosis separates a cheap fix from a full pump replacement before you spend real money. Serving the well-dependent communities around Orlando, starting where the demand is proven: Poinciana.</p><a class="btn btn-aqua" href={`${base}/get-a-quote/`}>Get My Free Well Quote</a></div>
+<div><p class="section-eyebrow">Why homeowners use us</p><h2>One call for the whole well, not a guessing game</h2><p>A well is a system — pump, pressure tank, switch, and the well itself. We route your symptoms to a contractor who works on the whole system, so the diagnosis separates a cheap fix from a full pump replacement before you spend real money. Serving the well-dependent communities around Orlando, starting where the demand is proven: Poinciana.</p><a class="btn btn-aqua" href="#lead-form">Get My Free Well Quote</a></div>
 <div class="why-badges">
 <span class="why-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Licensed &amp; insured local contractors</span>
 <span class="why-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Itemized quotes — pump, labor, parts</span>
-<span class="why-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Urgent no-water requests go first</span>
+<span class="why-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Flag a no-water issue on your request</span>
 <span class="why-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0a7d99"/><path d="M8 12.5l2.6 2.6L16.4 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Free quotes — pay only if you hire</span>
 </div></section>
 </main>
@@ -189,7 +195,7 @@ h3{color:var(--navy);line-height:1.3}
 <ul class="areas"><li>Poinciana</li><li>Kissimmee</li><li>St. Cloud</li><li>Davenport</li><li>Haines City</li><li>Orlando fringe</li><li>Lake Buena Vista area</li><li>Celebration</li></ul>
 </div>
 </div>
-<div class="footer-bottom">© 2026 Central Florida Well Pros · Well repair, well pump replacement &amp; well drilling referrals across Central Florida · <a style="display:inline;padding:0" href={`${base}/get-a-quote/`}>Request well service</a></div>
+<div class="footer-bottom">© 2026 Central Florida Well Pros · Well repair, well pump replacement &amp; well drilling referrals across Central Florida · <a style="display:inline;padding:0" href="#lead-form">Request well service</a></div>
 </footer>
-<div class="mobile-cta"><a class="btn btn-primary" href={`${base}/get-a-quote/`}>Get My Free Well Quote</a><a class="btn btn-ghost" href={`${base}/get-a-quote/`}>Request a Call Back</a></div>
+<div class="mobile-cta"><a class="btn btn-primary" href="#lead-form">Get My Free Well Quote</a><a class="btn btn-ghost" href="#lead-form">Request a Call Back</a></div>
 </body></html>

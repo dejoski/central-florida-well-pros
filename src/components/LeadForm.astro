@@ -1,60 +1,25 @@
 ---
 import { LEAD_ENDPOINT } from '../config';
+import { defaultsFor } from '../lib/request.mjs';
+const { city, service } = defaultsFor(Astro.url.pathname);
 ---
-<form id="lead-form" class="card" novalidate>
+<form id="lead-form" class="card" method="post" data-endpoint={LEAD_ENDPOINT}>
+<fieldset disabled>
 <h2>Request a well quote</h2>
-<label>Full name<input name="name" required autocomplete="name"/></label>
-<label>Phone<input name="phone" required type="tel" autocomplete="tel" placeholder="407-555-0123"/></label>
-<label>City<input name="city" required placeholder="Poinciana"/></label>
-<label>Service needed<select name="service" required><option value="">Choose…</option><option>Well pump replacement</option><option>Well repair</option><option>Well drilling / new well</option><option>Well replacement</option><option>Low water pressure</option><option>No water</option></select></label>
-<label>Urgency<select name="urgency"><option>Today — no water</option><option>This week</option><option>Planning / quote</option></select></label>
-<label>What is happening?<textarea name="message" rows="4" placeholder="No water since this morning, pump is 12 years old…"></textarea></label>
+<p>We may share your request with a local well contractor for a callback. Availability varies.</p>
+<label>Full name<input name="name" required autocomplete="name" minlength="2" maxlength="100"/></label>
+<label>Phone<input name="phone" required type="tel" autocomplete="tel" minlength="10" maxlength="24" placeholder="407-555-0123"/></label>
+<label>City<input name="city" required autocomplete="address-level2" maxlength="100" value={city} placeholder="Poinciana"/></label>
+<label>Service needed<select name="service" required><option value="">Choose…</option><option selected={service === "Well pump replacement"}>Well pump replacement</option><option selected={service === "Well repair"}>Well repair</option><option selected={service === "Well drilling / new well"}>Well drilling / new well</option><option>Well replacement</option><option>Low water pressure</option><option>No water</option></select></label>
+<label>Urgency<select name="urgency"><option value="">No preference</option><option>Today — no water</option><option>This week</option><option>Planning / quote</option></select></label>
+<label>What is happening?<textarea name="message" rows="4" maxlength="2000" placeholder="No water since this morning, pump is 12 years old…"></textarea></label>
 <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"/>
 <button type="submit">Get my free well quote</button>
-<p id="lead-msg" role="status"></p></form>
-<script define:vars={{ LEAD_ENDPOINT }}>
-const f=document.getElementById('lead-form');
-f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const msg=document.getElementById('lead-msg');
-if(!d.name.trim()||!/^[0-9()+.\-\s]{7,}$/.test(d.phone)||!d.city.trim()||!d.service){msg.textContent='Please add your name, a valid phone, city, and service.';return;}
-const lead={...d,ts:new Date().toISOString(),page:location.pathname,source:'central-florida-well-pros',endpoint_ok:false,stored_ok:false};
-// When LEAD_ENDPOINT is set (src/config.ts), the Worker is the source of truth:
-// success is shown only on a 2xx response. localStorage is kept as a backup either way.
-if(LEAD_ENDPOINT){
-  try{
-    // Preserve the existing transport status and decoy response UX. Count a
-    // conversion only when the observed Worker acknowledges a stored receipt.
-    // Do not send the new measurement-only flag to the lead endpoint.
-    const {stored_ok: _localOnly, ...payload}=lead;
-    const r=await fetch(LEAD_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    lead.endpoint_ok=r.ok;
-    if(r.ok&&r.status===201){
-      try{
-        const ack=await r.json();
-        // Live v3 writes a UUID or a 13-digit Date.now plus a base36 random
-        // suffix before acknowledging {ok:true,id,count}. Future pinned source
-        // writes UUID, but its honeypot responds with the literal id 'ok'.
-        const id=ack?.id;
-        const uuid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
-        const storedLegacy=typeof id==='string'&&/^\d{13}-[a-z0-9]{1,8}$/.test(id)&&Number.isSafeInteger(ack?.count)&&ack.count>=1;
-        lead.stored_ok=ack?.ok===true&&(uuid||storedLegacy)&&!String(d.website||'').trim();
-      }catch(_){}
-    }
-  }catch(_){lead.endpoint_ok=false;}
-}
-try{
-  const k='cfwp_leads';const a=JSON.parse(localStorage.getItem(k)||'[]');
-  a.push(lead);localStorage.setItem(k,JSON.stringify(a));
-  // Legacy local count is validated attempts, including device-only backups.
-  localStorage.setItem('cfwp_lead_count',String(a.length));
-  // Historical endpoint_ok values cannot prove stored success; do not backfill them.
-  localStorage.setItem('cfwp_stored_lead_count',String(a.filter(x=>x?.stored_ok===true).length));
-  // Keep the same existing dataLayer event name and payload fields for a
-  // verified stored lead only. No new tracker, event vendor, or identifier.
-  if(lead.stored_ok){
-    window.dataLayer=window.dataLayer||[];
-    window.dataLayer.push({type:'form_submit',event:'lead_submit',service:d.service,city:d.city,endpoint_ok:lead.endpoint_ok});
-  }
-}catch(_){}
-if(LEAD_ENDPOINT&&!lead.endpoint_ok){msg.textContent='Sorry — we could not send your request just now. Please try again, or call a local well contractor directly. Your details were saved on this device only.';return;}
-msg.textContent='Thank you — your well request was received and counted. A licensed local well contractor will call you back.';f.reset();});
+</fieldset>
+<p id="lead-msg" tabindex="-1" role="status">Enable JavaScript to send this request. If the form stays unavailable, contact a local contractor directly.</p>
+</form>
+<script>
+  import { mount } from '../lib/request.mjs';
+  const form = document.querySelector<HTMLFormElement>('#lead-form');
+  if (form) mount(form);
 </script>

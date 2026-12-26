@@ -1,10 +1,14 @@
 # Central Florida Well Pros
-Dedicated well lead-gen site (Astro, GitHub Pages). Brand and leads are completely separate from Osceola Sod / the father-in-law's business — leads are Dejan's to sell to well companies.
 
-## Lead counting / funnel
-- Every quote form submit validates name/phone/city/service, stores the lead in browser localStorage under `cfwp_leads`, increments `cfwp_lead_count`, pushes a `lead_submit` event to `window.dataLayer`, and attempts a POST to `/central-florida-well-pros/api/leads` (graceful failure on static GitHub Pages).
-- First-party tracking (`public/track.js`): pageview events to dataLayer + localStorage `cfwp_events`, beacon-ready.
-- Owner funnel: open the live site, submit a test lead, then in browser console read `localStorage.getItem('cfwp_lead_count')` and `cfwp_leads`.
-- Server endpoint (deployed): `worker/` is a Cloudflare Worker + KV (`WELL_LEADS`) with POST /leads, GET /leads/count, owner-only GET /leads, GET /health. POST checks the origin, a hidden `website` honeypot and a per-IP rate limit, and can alert you through a webhook or email (secrets listed in `worker/DEPLOY.md`). The form's endpoint is set in ONE place: `LEAD_ENDPOINT` in `src/config.ts`. Deploy and smoke-test steps: `worker/DEPLOY.md`.
-## Build/deploy
-npm install && npm run build — Pages served from gh-pages branch.
+Static Astro referral site on GitHub Pages. The lead Worker is independent from other sites.
+
+## Request handling
+
+- Configure the Worker POST URL in `src/config.ts`. An empty URL disables submissions. JavaScript is required for the JSON request.
+- The form confirms only a 201 response with a real stored receipt. It keeps unconfirmed input on the page and never retries automatically.
+- `cfwp_lead_count` counts validated attempts on the device. `cfwp_stored_lead_count` counts confirmed submissions. Neither is a global sales metric. New requests do not write names, phones, cities, messages or receipt IDs to local storage. This change leaves existing legacy backups untouched.
+- The in-memory data layer receives pageviews without referrers and a `lead_submit` event after confirmation. For authoritative totals, use Worker storage. See [Worker setup](worker/DEPLOY.md).
+
+## Local checks
+
+Run `npm test` for mocked form and Worker tests without posting a lead, then `npm ci` and `npm run build` for the static site. Publishing from main and deploying the Worker are separate steps.
