@@ -16,13 +16,45 @@ import { LEAD_ENDPOINT } from '../config';
 const f=document.getElementById('lead-form');
 f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const msg=document.getElementById('lead-msg');
 if(!d.name.trim()||!/^[0-9()+.\-\s]{7,}$/.test(d.phone)||!d.city.trim()||!d.service){msg.textContent='Please add your name, a valid phone, city, and service.';return;}
-const lead={...d,ts:new Date().toISOString(),page:location.pathname,source:'central-florida-well-pros',endpoint_ok:false};
+const lead={...d,ts:new Date().toISOString(),page:location.pathname,source:'central-florida-well-pros',endpoint_ok:false,stored_ok:false};
 // When LEAD_ENDPOINT is set (src/config.ts), the Worker is the source of truth:
 // success is shown only on a 2xx response. localStorage is kept as a backup either way.
 if(LEAD_ENDPOINT){
-  try{const r=await fetch(LEAD_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lead)});lead.endpoint_ok=r.ok;}catch(_){lead.endpoint_ok=false;}
+  try{
+    // Preserve the existing transport status and decoy response UX. Count a
+    // conversion only when the observed Worker acknowledges a stored receipt.
+    // Do not send the new measurement-only flag to the lead endpoint.
+    const {stored_ok: _localOnly, ...payload}=lead;
+    const r=await fetch(LEAD_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    lead.endpoint_ok=r.ok;
+    if(r.ok&&r.status===201){
+      try{
+        const ack=await r.json();
+        // Live v3 writes a UUID or a 13-digit Date.now plus a base36 random
+        // suffix before acknowledging {ok:true,id,count}. Future pinned source
+        // writes UUID, but its honeypot responds with the literal id 'ok'.
+        const id=ack?.id;
+        const uuid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+        const storedLegacy=typeof id==='string'&&/^\d{13}-[a-z0-9]{1,8}$/.test(id)&&Number.isSafeInteger(ack?.count)&&ack.count>=1;
+        lead.stored_ok=ack?.ok===true&&(uuid||storedLegacy)&&!String(d.website||'').trim();
+      }catch(_){}
+    }
+  }catch(_){lead.endpoint_ok=false;}
 }
-try{const k='cfwp_leads';const a=JSON.parse(localStorage.getItem(k)||'[]');a.push(lead);localStorage.setItem(k,JSON.stringify(a));localStorage.setItem('cfwp_lead_count',String(a.length));window.dataLayer=window.dataLayer||[];window.dataLayer.push({type:'form_submit',event:'lead_submit',service:d.service,city:d.city,endpoint_ok:lead.endpoint_ok});}catch(_){}
+try{
+  const k='cfwp_leads';const a=JSON.parse(localStorage.getItem(k)||'[]');
+  a.push(lead);localStorage.setItem(k,JSON.stringify(a));
+  // Legacy local count is validated attempts, including device-only backups.
+  localStorage.setItem('cfwp_lead_count',String(a.length));
+  // Historical endpoint_ok values cannot prove stored success; do not backfill them.
+  localStorage.setItem('cfwp_stored_lead_count',String(a.filter(x=>x?.stored_ok===true).length));
+  // Keep the same existing dataLayer event name and payload fields for a
+  // verified stored lead only. No new tracker, event vendor, or identifier.
+  if(lead.stored_ok){
+    window.dataLayer=window.dataLayer||[];
+    window.dataLayer.push({type:'form_submit',event:'lead_submit',service:d.service,city:d.city,endpoint_ok:lead.endpoint_ok});
+  }
+}catch(_){}
 if(LEAD_ENDPOINT&&!lead.endpoint_ok){msg.textContent='Sorry — we could not send your request just now. Please try again, or call a local well contractor directly. Your details were saved on this device only.';return;}
 msg.textContent='Thank you — your well request was received and counted. A licensed local well contractor will call you back.';f.reset();});
 </script>
