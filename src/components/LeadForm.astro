@@ -1,7 +1,7 @@
 ---
 import { LEAD_ENDPOINT } from '../config';
 ---
-<form id="lead-form" class="card" novalidate>
+<form id="lead-form" class="card" data-lead-endpoint={LEAD_ENDPOINT} novalidate>
 <h2>Request a well quote</h2>
 <label>Full name<input name="name" required autocomplete="name"/></label>
 <label>Phone<input name="phone" required type="tel" autocomplete="tel" placeholder="407-555-0123"/></label>
@@ -12,17 +12,68 @@ import { LEAD_ENDPOINT } from '../config';
 <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"/>
 <button type="submit">Get my free well quote</button>
 <p id="lead-msg" role="status"></p></form>
-<script define:vars={{ LEAD_ENDPOINT }}>
-const f=document.getElementById('lead-form');
-f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const msg=document.getElementById('lead-msg');
-if(!d.name.trim()||!/^[0-9()+.\-\s]{7,}$/.test(d.phone)||!d.city.trim()||!d.service){msg.textContent='Please add your name, a valid phone, city, and service.';return;}
-const lead={...d,ts:new Date().toISOString(),page:location.pathname,source:'central-florida-well-pros',endpoint_ok:false};
-// When LEAD_ENDPOINT is set (src/config.ts), the Worker is the source of truth:
-// success is shown only on a 2xx response. localStorage is kept as a backup either way.
-if(LEAD_ENDPOINT){
-  try{const r=await fetch(LEAD_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lead)});lead.endpoint_ok=r.ok;}catch(_){lead.endpoint_ok=false;}
-}
-try{const k='cfwp_leads';const a=JSON.parse(localStorage.getItem(k)||'[]');a.push(lead);localStorage.setItem(k,JSON.stringify(a));localStorage.setItem('cfwp_lead_count',String(a.length));window.dataLayer=window.dataLayer||[];window.dataLayer.push({type:'form_submit',event:'lead_submit',service:d.service,city:d.city,endpoint_ok:lead.endpoint_ok});}catch(_){}
-if(LEAD_ENDPOINT&&!lead.endpoint_ok){msg.textContent='Sorry — we could not send your request just now. Please try again, or call a local well contractor directly. Your details were saved on this device only.';return;}
-msg.textContent='Thank you — your well request was received and counted. A licensed local well contractor will call you back.';f.reset();});
+<script>
+import { readLeadReceipt, createReceiptRecorder } from '../lib/lead-receipt.mjs';
+const f = document.querySelector<HTMLFormElement>('#lead-form');
+const msg = document.getElementById('lead-msg');
+const submit = f?.querySelector<HTMLButtonElement>('button[type="submit"]');
+const endpoint = f?.dataset.leadEndpoint || '';
+let inFlight = false;
+let storage: Storage | undefined;
+try { storage = window.localStorage; } catch (_) {}
+const recordReceipt = createReceiptRecorder(storage);
+
+if (f && msg && submit) f.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (inFlight) return;
+  const d = Object.fromEntries(new FormData(f));
+  if (!String(d.name || '').trim() || !/^[0-9()+.\-\s]{7,}$/.test(String(d.phone || '')) ||
+      !String(d.city || '').trim() || !d.service) {
+    msg.textContent = 'Please add your name, a valid phone, city, and service.';
+    return;
+  }
+
+  inFlight = true;
+  submit.disabled = true;
+  const lead = { ...d, ts: new Date().toISOString(), page: location.pathname,
+    source: 'central-florida-well-pros', endpoint_ok: false };
+  let receipt: string | null = null;
+  try {
+    if (endpoint) {
+      try {
+        const response = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lead)});
+        receipt = await readLeadReceipt(response);
+      } catch (_) {}
+    }
+    lead.endpoint_ok = receipt !== null;
+    // Existing backup/legacy attempt count is not the accepted conversion count.
+    let backedUp = false;
+    try {
+      const k = 'cfwp_leads';
+      const a = JSON.parse(storage?.getItem(k) || '[]');
+      if (storage && Array.isArray(a)) {
+        a.push(lead);
+        storage.setItem(k, JSON.stringify(a));
+        storage.setItem('cfwp_lead_count', String(a.length));
+        backedUp = true;
+      }
+    } catch (_) {}
+
+    if (!receipt) {
+      msg.textContent = 'We could not confirm your request was received. ' +
+        (backedUp ? 'Your details were saved on this device only. ' : '') +
+        'Please call a local well contractor directly or check before retrying.';
+      return;
+    }
+    if (recordReceipt(receipt)) {
+      const w = window as unknown as { dataLayer?: unknown[] };
+      (w.dataLayer ||= []).push({ event: 'well_lead_accepted' });
+    }
+    msg.textContent = 'Thank you — your well request was received. A licensed local well contractor will call you back.';
+    f.reset();
+  } finally {
+    inFlight = false;
+    submit.disabled = false;
+  }
+});
 </script>
